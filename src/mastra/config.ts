@@ -13,3 +13,7 @@ export const agent = {
 export const scheduledTasks = {
   minInterval: 30 * 60 * 1000,
 };
+
+export const slackSearch = {
+  visibilityLookupsInFlight: 5,
+};

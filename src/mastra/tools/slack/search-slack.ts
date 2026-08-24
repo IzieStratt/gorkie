@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { env } from '@/env';
 import { chat } from '../../chat/instance';
 import { threadState } from '../../chat/state';
+import { slackSearch } from '../../config';
 import { channelContext } from '../../lib/context';
 import { chatChannelId } from '../../lib/ids';
 import { input, output } from '../../types/tools/index';
@@ -105,6 +106,8 @@ async function searchSlack({
   return parsed;
 }
 
+const channelVisibility = new Map<string, boolean>();
+
 export async function filterReadableMessages({
   messages,
   currentThreadId,
@@ -133,16 +136,31 @@ export async function filterReadableMessages({
     }
   }
 
+  const uncachedChannelIds = [...channelIds].filter(
+    (channelId) => !channelVisibility.has(channelId)
+  );
+  for (
+    let start = 0;
+    start < uncachedChannelIds.length;
+    start += slackSearch.visibilityLookupsInFlight
+  ) {
+    await Promise.all(
+      uncachedChannelIds
+        .slice(start, start + slackSearch.visibilityLookupsInFlight)
+        .map(async (channelId) => {
+          try {
+            await assertChannel({ channelId, currentThreadId });
+            channelVisibility.set(channelId, true);
+          } catch {
+            // Unreadable channels stay filtered out, matching the previous per-search behavior.
+            channelVisibility.set(channelId, false);
+          }
+        })
+    );
+  }
+
   const readableChannelIds = new Set(
-    (
-      await Promise.all(
-        [...channelIds].map((channelId) =>
-          assertChannel({ channelId, currentThreadId })
-            .then(() => channelId)
-            .catch(() => undefined)
-        )
-      )
-    ).filter((channelId) => channelId !== undefined)
+    [...channelIds].filter((channelId) => channelVisibility.get(channelId))
   );
 
   return messages
@@ -229,11 +247,8 @@ export const searchSlackTool = createTool({
         actionToken: canUseBotSearch ? token : undefined,
       });
     } catch (error) {
-      const reason = String(error);
-      if (
-        reason.includes('invalid_action_token') ||
-        reason.includes('token_expired')
-      ) {
+      const code = error instanceof Error ? error.message : undefined;
+      if (code === 'invalid_action_token' || code === 'token_expired') {
         if (fallbackToken) {
           if (thread) {
             await thread.setState({ searchToken: undefined });

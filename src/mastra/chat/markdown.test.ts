@@ -30,6 +30,18 @@ describe('moveAsterisksAfterMarkdownLinks', () => {
       moveAsterisksAfterMarkdownLinks('[label](https://example.com/*')
     ).toBe('[label](https://example.com/*');
   });
+
+  test('keeps unmatched closing brackets and their destinations literal', () => {
+    expect(
+      moveAsterisksAfterMarkdownLinks('arr](a*b) then [link](u*v)')
+    ).toBe('arr](a*b) then [link](uv)*');
+  });
+
+  test('keeps escaped closing brackets and their destinations literal', () => {
+    expect(
+      moveAsterisksAfterMarkdownLinks(String.raw`\](a*b) then [link](u*v)`)
+    ).toBe(String.raw`\](a*b) then [link](uv)*`);
+  });
 });
 
 describe('moveAsterisksAfterMarkdownLinksInStream', () => {

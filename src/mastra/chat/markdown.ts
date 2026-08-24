@@ -3,26 +3,39 @@ import type { AdapterPostableMessage, StreamChunk } from 'chat';
 class MarkdownLinkNormalizer {
   private bufferedLink = '';
   private parenthesisDepth = 0;
-  private readonly state = new Set<'pendingCloseBracket'>();
+  private readonly state = new Set<'openBracket' | 'pendingCloseBracket'>();
 
   push(markdown: string): string {
     let normalized = '';
 
     for (const character of markdown) {
       if (this.parenthesisDepth === 0) {
+        let precedingBackslashes = 0;
+        for (
+          let index = normalized.length - 1;
+          normalized[index] === '\\';
+          index -= 1
+        ) {
+          precedingBackslashes += 1;
+        }
+        const escaped = precedingBackslashes % 2 === 1;
         if (this.state.has('pendingCloseBracket')) {
-          if (character === '(') {
+          if (character === '(' && this.state.has('openBracket')) {
             this.bufferedLink = '](';
             this.parenthesisDepth = 1;
-            this.state.delete('pendingCloseBracket');
+            this.state.clear();
             continue;
           }
           normalized += ']';
-          this.state.delete('pendingCloseBracket');
+          this.state.clear();
         }
         if (character === ']') {
-          this.state.add('pendingCloseBracket');
-          continue;
+          if (!escaped) {
+            this.state.add('pendingCloseBracket');
+            continue;
+          }
+        } else if (character === '[' && !escaped) {
+          this.state.add('openBracket');
         }
         normalized += character;
         continue;
