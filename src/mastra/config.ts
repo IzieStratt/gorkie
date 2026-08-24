@@ -17,3 +17,7 @@ export const scheduledTasks = {
 export const slackSearch = {
   visibilityLookupsInFlight: 5,
 };
+
+export const workingModel = {
+  ttl: 30 * 60 * 1000,
+};
